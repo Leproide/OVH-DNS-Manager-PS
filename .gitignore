@@ -1,0 +1,8 @@
+# Local configuration and DNS backups
+*.local.ps1
+*.private.ps1
+*.zone
+OVH-DNS-Backup_*/
+OVH-DNS-PreRestore_*/
+ERRORS.txt
+ERRORI.txt
