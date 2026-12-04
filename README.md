@@ -8,9 +8,18 @@
 
 ## Interface preview / Anteprima interfaccia
 
-![OVH DNS Manager — Windows Forms interface in Italian](docs/images/main-window-it.png)
+Actual Windows Forms screenshots with fictitious account names and DNS records. The interface layout and localized controls are preserved.
 
-*Actual application screenshot with all account and DNS record data replaced with fictitious examples. / Screenshot dell’applicazione reale con tutti i dati account e DNS sostituiti da esempi fittizi.*
+Schermate reali di Windows Forms con nomi account e record DNS fittizi. Il layout e i controlli localizzati sono quelli originali.
+
+### English UI
+
+![OVH DNS Manager — English interface](docs/images/main-window-en.png)
+
+### Interfaccia italiana
+
+![OVH DNS Manager — interfaccia italiana](docs/images/main-window-it.png)
+
 
 ## English
 
