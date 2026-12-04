@@ -189,6 +189,7 @@ function Update-Controls {
     $backupAll.Enabled = (-not $script:Busy) -and [bool]$script:Credentials -and ($zoneBox.Items.Count -gt 0)
     $add.Enabled = (-not $script:Busy) -and $loaded
     $delete.Enabled = (-not $script:Busy) -and $loaded -and ($grid.SelectedRows.Count -eq 1)
+    $editRecord.Enabled = $delete.Enabled
     $search.Enabled = (-not $script:Busy) -and $loaded
     $grid.Enabled = -not $script:Busy
     $hasProfile = $profileBox.SelectedIndex -ge 0
@@ -443,29 +444,39 @@ function New-Combo($Parent,[int]$X,[int]$Y,[int]$Width) {
     $Parent.Controls.Add($c); return $c
 }
 
-function Show-AddDialog([string]$Zone) {
+function Show-RecordDialog([string]$Zone, $Record = $null) {
+    $editing = $null -ne $Record
     $dialog = New-Object Windows.Forms.Form
-    $dialog.Text = (Get-OvhText "Nuovo record - $Zone" "New record - $Zone")
+    $dialog.Text = if ($editing) { Get-OvhText "Modifica record - $Zone" "Edit record - $Zone" } else { Get-OvhText "Nuovo record - $Zone" "New record - $Zone" }
     $dialog.ClientSize = [Drawing.Size]::new(610,330)
     $dialog.StartPosition = 'CenterParent'; $dialog.FormBorderStyle = 'FixedDialog'
     $dialog.MaximizeBox = $false; $dialog.MinimizeBox = $false; $dialog.Font = $form.Font
     [void](New-Label $dialog (Get-OvhText 'Tipo' 'Type') 16 19)
     $typeBox = New-Combo $dialog 148 15 440
-    $typeBox.Items.AddRange([object[]]$script:Types); $typeBox.SelectedIndex = 0
+    if ($editing) {
+        [void]$typeBox.Items.Add([string]$Record.fieldType)
+        $typeBox.SelectedIndex = 0; $typeBox.Enabled = $false
+    } else {
+        $typeBox.Items.AddRange([object[]]$script:Types); $typeBox.SelectedIndex = 0
+    }
     [void](New-Label $dialog (Get-OvhText 'Sottodominio' 'Subdomain') 16 57)
     $sub = New-TextBox $dialog 148 53 440
-    $sub.Text = '@'
+    $sub.Text = if ($editing -and $Record.subDomain) { [string]$Record.subDomain } else { '@' }
     [void](New-Label $dialog (Get-OvhText 'Destinazione' 'Target') 16 95)
     $target = New-TextBox $dialog 148 91 440
+    if ($editing) { $target.Text = [string]$Record.target }
     [void](New-Label $dialog (Get-OvhText 'TTL (secondi)' 'TTL (seconds)') 16 133)
     $ttlBox = New-Object Windows.Forms.NumericUpDown
     $ttlBox.SetBounds(148,129,160,25); $ttlBox.Minimum = 0; $ttlBox.Maximum = 2147483647; $ttlBox.Value = 300
+    if ($editing) { $ttlBox.Value = [decimal]$Record.ttl }
     $dialog.Controls.Add($ttlBox)
     $hint = New-Object Windows.Forms.Label
     $hint.SetBounds(16,169,575,105)
     $hint.Text = (Get-OvhText "@ o vuoto = dominio principale. Usa il nome relativo (es. www).`r`nTTL 0 = TTL predefinito della zona.`r`nA: 203.0.113.10 | AAAA: 2001:db8::1 | CNAME: host.example.net.`r`nMX: 10 mail.example.net. | SRV: 0 5 443 host.example.net.`r`nTXT / DKIM / DMARC / CAA: inserisci il target nel formato DNS OVH." "@ or empty = zone apex. Use a relative name (e.g. www).`r`nTTL 0 = default zone TTL.`r`nA: 203.0.113.10 | AAAA: 2001:db8::1 | CNAME: host.example.net.`r`nMX: 10 mail.example.net. | SRV: 0 5 443 host.example.net.`r`nTXT / DKIM / DMARC / CAA: enter the target in OVH DNS format.")
     $dialog.Controls.Add($hint)
-    $ok = New-Button $dialog (Get-OvhText 'Aggiungi' 'Add') 354 284 112; $ok.DialogResult = 'OK'
+    if ($editing) { $hint.Text += (Get-OvhText "`r`nIl tipo non è modificabile tramite API." "`r`nThe record type cannot be changed through the API.") }
+    $buttonText = if ($editing) { Get-OvhText 'Salva' 'Save' } else { Get-OvhText 'Aggiungi' 'Add' }
+    $ok = New-Button $dialog $buttonText 354 284 112; $ok.DialogResult = 'OK'
     $cancel = New-Button $dialog (Get-OvhText 'Annulla' 'Cancel') 476 284 112; $cancel.DialogResult = 'Cancel'
     $dialog.AcceptButton = $ok; $dialog.CancelButton = $cancel
     try {
@@ -473,13 +484,18 @@ function Show-AddDialog([string]$Zone) {
             $kind = [string]$typeBox.SelectedItem
             $name = $sub.Text.Trim()
             $value = $target.Text.Trim()
-            if ($name -eq '@' -or $name.TrimEnd('.') -ieq $Zone) { $name = '' }
+            # Preserve exact API values for untouched fields (including quoted TXT data).
+            if ($editing -and $target.Text -ceq [string]$Record.target) { $value = [string]$Record.target }
+            $originalName = if ($editing -and $Record.subDomain) { [string]$Record.subDomain } else { '@' }
+            $nameUnchanged = $editing -and ($sub.Text -ceq $originalName)
+            if ($nameUnchanged) { $name = [string]$Record.subDomain }
+            elseif ($name -eq '@' -or $name.TrimEnd('.') -ieq $Zone) { $name = '' }
             elseif ($name.TrimEnd('.').EndsWith('.' + $Zone,[StringComparison]::OrdinalIgnoreCase)) {
                 $name = $name.TrimEnd('.'); $name = $name.Substring(0,$name.Length-$Zone.Length-1)
             }
             $problem = $null
             if ([string]::IsNullOrWhiteSpace($value)) { $problem = (Get-OvhText 'La destinazione non può essere vuota.' 'The target cannot be empty.') }
-            elseif ($name.EndsWith('.') -or $name -match '[\s@/]') { $problem = (Get-OvhText 'Usa un sottodominio relativo alla zona selezionata.' 'Use a subdomain relative to the selected zone.') }
+            elseif (-not $nameUnchanged -and ($name.EndsWith('.') -or $name -match '[\s@/]')) { $problem = (Get-OvhText 'Usa un sottodominio relativo alla zona selezionata.' 'Use a subdomain relative to the selected zone.') }
             elseif ($kind -eq 'A' -or $kind -eq 'AAAA') {
                 $ip = $null
                 $valid = [Net.IPAddress]::TryParse($value,[ref]$ip)
@@ -487,6 +503,13 @@ function Show-AddDialog([string]$Zone) {
                 if ($kind -eq 'AAAA' -and (-not $valid -or $ip.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetworkV6 -or $value.Contains('%'))) { $problem = (Get-OvhText 'Indirizzo IPv6 non valido.' 'Invalid IPv6 address.') }
             }
             if ($problem) { [void][Windows.Forms.MessageBox]::Show($form,$problem,(Get-OvhText 'Record non valido' 'Invalid record'),'OK','Warning'); continue }
+            if ($editing) {
+                $changes = @{}
+                if ($name -cne [string]$Record.subDomain) { $changes.subDomain = $name }
+                if ($value -cne [string]$Record.target) { $changes.target = $value }
+                if ([int]$ttlBox.Value -ne [int]$Record.ttl) { $changes.ttl = [int]$ttlBox.Value }
+                return $changes
+            }
             return @{ fieldType = $kind; subDomain = $name; target = $value; ttl = [int]$ttlBox.Value }
         }
         return $null
@@ -653,11 +676,12 @@ $defaultProfile = New-Button $form (Get-OvhText 'Predefinito' 'Set default') 744
 $temporaryProfile = New-Button $form (Get-OvhText 'Temporaneo' 'Temporary') 880 34 145
 
 [void](New-Label $form (Get-OvhText 'Zona DNS' 'DNS zone') 12 86 100)
-$zoneBox = New-Combo $form 110 81 265
-$reload = New-Button $form (Get-OvhText 'Ricarica' 'Reload') 387 78 100
-$add = New-Button $form (Get-OvhText 'Aggiungi record' 'Add record') 499 78 137
-$delete = New-Button $form (Get-OvhText 'Elimina record' 'Delete record') 648 78 137
-$publish = New-Button $form (Get-OvhText 'Forza pubblicazione' 'Force publish') 797 78 180
+$zoneBox = New-Combo $form 110 81 235
+$reload = New-Button $form (Get-OvhText 'Ricarica' 'Reload') 355 78 95
+$add = New-Button $form (Get-OvhText 'Aggiungi record' 'Add record') 460 78 137
+$editRecord = New-Button $form (Get-OvhText 'Modifica record' 'Edit record') 607 78 137
+$delete = New-Button $form (Get-OvhText 'Elimina record' 'Delete record') 754 78 137
+$publish = New-Button $form (Get-OvhText 'Forza pubblicazione' 'Force publish') 901 78 180
 $backupZone = New-Button $form (Get-OvhText 'Backup zona' 'Backup zone') 12 119 150
 $backupAll = New-Button $form (Get-OvhText 'Backup tutte le zone' 'Backup all zones') 174 119 192
 $restoreZone = New-Button $form (Get-OvhText 'Ripristina zona' 'Restore zone') 378 119 150
@@ -724,13 +748,43 @@ $search.Add_TextChanged({ if (-not $script:Busy -and $script:LoadedZone) { Updat
 $grid.Add_SelectionChanged({ Update-Controls })
 $add.Add_Click({
     $zone = Get-SelectedZone
-    $body = Show-AddDialog $zone
+    $body = Show-RecordDialog $zone
     if ($null -eq $body) { return }
     Invoke-Busy {
         Set-Status (Get-OvhText "Creazione record in $zone ..." "Creating record in $zone ...")
         $path = Get-ZonePath $zone
         [void](Invoke-Ovh POST "$path/record" -Body $body)
         Publish-And-Reload $zone
+    }
+})
+function Start-RecordEdit {
+    if ($script:Busy -or -not $editRecord.Enabled -or $grid.SelectedRows.Count -ne 1) { return }
+    $zone = Get-SelectedZone
+    $record = $grid.SelectedRows[0].Tag
+    if ($null -eq $record -or $script:LoadedZone -ne $zone) { return }
+    $body = Show-RecordDialog $zone $record
+    if ($null -eq $body -or $body.Count -eq 0) { return }
+    $id = [long]$record.id
+    Invoke-Busy {
+        $path = Get-ZonePath $zone
+        # Detect changes made elsewhere since the row was loaded before overwriting it.
+        $current = Invoke-Ovh GET "$path/record/$id"
+        if ($null -eq $current -or [string]$current.fieldType -cne [string]$record.fieldType -or
+            [string]$current.subDomain -cne [string]$record.subDomain -or
+            [string]$current.target -cne [string]$record.target -or [int]$current.ttl -ne [int]$record.ttl) {
+            Read-ZoneRecords
+            throw (Get-OvhText 'Il record è cambiato sul server. Controlla i valori aggiornati e riprova.' 'The record changed on the server. Review the refreshed values and try again.')
+        }
+        Set-Status (Get-OvhText "Modifica record $id ..." "Updating record $id ...")
+        [void](Invoke-Ovh PUT "$path/record/$id" -Body $body)
+        Publish-And-Reload $zone
+    }
+}
+$editRecord.Add_Click({ Start-RecordEdit })
+$grid.Add_CellDoubleClick({
+    param($sender,$eventArgs)
+    if ($eventArgs.RowIndex -ge 0 -and $editRecord.Enabled -and $grid.SelectedRows.Count -eq 1 -and $grid.SelectedRows[0].Index -eq $eventArgs.RowIndex) {
+        Start-RecordEdit
     }
 })
 $delete.Add_Click({

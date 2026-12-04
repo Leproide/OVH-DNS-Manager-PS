@@ -8,9 +8,9 @@
 
 ## Interface preview / Anteprima interfaccia
 
-Actual Windows Forms screenshots with fictitious account names and DNS records. The interface layout and localized controls are preserved.
+Actual Windows Forms screenshots with fictitious account names and DNS records. The interface layout and localized controls are preserved. These screenshots show v1.0.1, before the Edit record button was added.
 
-Schermate reali di Windows Forms con nomi account e record DNS fittizi. Il layout e i controlli localizzati sono quelli originali.
+Schermate reali di Windows Forms con nomi account e record DNS fittizi. Il layout e i controlli localizzati sono quelli originali. Le schermate mostrano la v1.0.1, prima del pulsante Modifica record.
 
 ### English UI
 
@@ -29,7 +29,7 @@ A standalone PowerShell/Windows Forms utility for managing OVHcloud DNS zones wi
 
 - Automatic discovery of accessible DNS zones and display of their records.
 - Search and sort by record ID, subdomain, type, target and TTL.
-- Add and delete records, with confirmation before deletion.
+- Add, edit and delete records, with confirmation before deletion. Edit records in place by selecting a row or double-clicking it; the record type is read-only.
 - Record types available in the interface: A, AAAA, CAA, CNAME, DKIM, DMARC, DNAME, LOC, MX, NAPTR, NS, PTR, SPF, SRV, SSHFP, TLSA and TXT (subject to OVH API validation).
 - Automatic publication after record changes, with manual publication available.
 - Native `.zone` file export for one zone or all accessible zones, in timestamped folders.
@@ -57,9 +57,10 @@ For this utility, the following DNS-scoped rules are sufficient in scope (the ac
 | --- | --- |
 | GET | `/domain/zone*` |
 | POST | `/domain/zone*` |
+| PUT | `/domain/zone*` |
 | DELETE | `/domain/zone*` |
 
-`PUT /domain/zone*` may be granted for future extensions; the current utility does not edit existing records in place. Avoid granting unrestricted account-wide access (`/*`) to credentials dedicated to this utility.
+`PUT` is required to edit existing records. Avoid granting unrestricted account-wide access (`/*`) to credentials dedicated to this utility.
 
 For finer-grained permissions, use the following routes:
 
@@ -69,6 +70,7 @@ For finer-grained permissions, use the following routes:
 | GET | `/domain/zone/*/record` | List record IDs |
 | GET | `/domain/zone/*/record/*` | Read records |
 | POST | `/domain/zone/*/record` | Add record |
+| PUT | `/domain/zone/*/record/*` | Edit record |
 | DELETE | `/domain/zone/*/record/*` | Delete record |
 | POST | `/domain/zone/*/refresh` | Publish changes |
 | GET | `/domain/zone/*/export` | Export / pre-restore backup |
@@ -115,7 +117,7 @@ Use `pwsh.exe` instead of `powershell.exe` if you prefer PowerShell 7. The execu
 
 1. Connect and select a DNS zone from the dropdown.
 2. Use the record table and search field to locate records.
-3. Click **Add record** or select a record and click **Delete record**. For the zone apex, enter `@` or leave the subdomain empty. TTL `0` uses the zone default.
+3. Click **Add record**, **Edit record** or **Delete record** as appropriate. Double-clicking an existing row also opens the edit dialog. Subdomain, target and TTL can be edited; OVH does not support changing the record type in place. Saving unchanged values does not send an update. For the zone apex, enter `@` or leave the subdomain empty. TTL `0` uses the zone default.
 4. Changes are automatically submitted for publication. **Force publish** retries publication without repeating the underlying change. It publishes all pending changes in the selected zone, including changes made elsewhere.
 
 ### Backup and restore
@@ -144,7 +146,7 @@ Utility standalone in PowerShell e Windows Forms per gestire le zone DNS OVHclou
 
 - Rilevamento automatico delle zone DNS accessibili e visualizzazione dei record.
 - Ricerca e ordinamento per ID, sottodominio, tipo, destinazione e TTL.
-- Aggiunta e cancellazione dei record, con conferma prima della cancellazione.
+- Aggiunta, modifica e cancellazione dei record, con conferma prima della cancellazione. Modifica diretta tramite pulsante o doppio clic; il tipo rimane in sola lettura.
 - Tipi disponibili nella GUI: A, AAAA, CAA, CNAME, DKIM, DMARC, DNAME, LOC, MX, NAPTR, NS, PTR, SPF, SRV, SSHFP, TLSA e TXT (soggetti alla validazione dell'API OVH).
 - Pubblicazione automatica dopo le modifiche, con possibilità di pubblicazione manuale.
 - Backup nativo `.zone` di una singola zona o di tutte le zone accessibili, in cartelle con data e ora.
@@ -165,9 +167,10 @@ Genera AK, AS e CK per la regione del tuo account: [EU](https://eu.api.ovh.com/c
 | --- | --- |
 | GET | `/domain/zone*` |
 | POST | `/domain/zone*` |
+| PUT | `/domain/zone*` |
 | DELETE | `/domain/zone*` |
 
-`PUT /domain/zone*` è facoltativo per future estensioni; la versione attuale non modifica direttamente i record esistenti. Per i permessi granulari consulta la [tabella nella sezione inglese](#api-credentials). Evita permessi sull'intero account (`/*`) se le credenziali servono solo per il DNS. In caso di `403` / `This call has not been granted`, verifica i permessi e rigenera il token se necessario.
+Il permesso `PUT` è necessario per modificare i record esistenti. Per i permessi granulari consulta la [tabella nella sezione inglese](#api-credentials). Evita permessi sull'intero account (`/*`) se le credenziali servono solo per il DNS. In caso di `403` / `This call has not been granted`, verifica i permessi e rigenera il token se necessario.
 
 ### Configurazione e avvio
 
@@ -207,7 +210,7 @@ Per PowerShell 7 usa `pwsh.exe`. L'override della execution policy è limitato a
 
 1. Connettiti e seleziona la zona DNS dal menu a tendina.
 2. Cerca i record nella tabella.
-3. Usa **Aggiungi record** oppure seleziona un record e premi **Elimina record**. Per il dominio principale usa `@` o lascia vuoto il sottodominio. TTL `0` usa il valore predefinito della zona.
+3. Usa **Aggiungi record**, **Modifica record** o **Elimina record**. Anche il doppio clic su una riga apre la modifica. Puoi cambiare sottodominio, destinazione e TTL; OVH non permette di cambiare il tipo direttamente. Se non cambi alcun valore non viene inviata una modifica. Per il dominio principale usa `@` o lascia vuoto il sottodominio. TTL `0` usa il valore predefinito della zona.
 4. Le modifiche vengono inviate automaticamente per la pubblicazione. **Forza pubblicazione** permette di riprovare senza ripetere la modifica; pubblica tutte le modifiche pendenti della zona, anche quelle effettuate altrove.
 
 ### Backup e ripristino
